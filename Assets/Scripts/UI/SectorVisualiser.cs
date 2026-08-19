@@ -7,7 +7,6 @@ namespace SwarmToM
     public class SectorVisualiser : MonoBehaviour
     {
         [Header("Ring geometry")]
-        [SerializeField] int segments = 72;
         [Tooltip("Height above the plane. Just enough to avoid z-fighting with it.")]
         [SerializeField] float ringHeight = 0.05f;
         [SerializeField] float lineWidth = 0.35f;
@@ -62,8 +61,7 @@ namespace SwarmToM
                 ringMaterial = new Material(fallback) { name = "SectorRingMat (runtime)" };
             }
 
-            int count = Mathf.Max(3, segments);
-            if (_points == null || _points.Length != count) _points = new Vector3[count];
+            if (_points == null || _points.Length != 4) _points = new Vector3[4];
 
             foreach (var kvp in manager.Drones)
             {
@@ -71,15 +69,15 @@ namespace SwarmToM
                 if (agent == null) continue;
 
                 SubGoal claimed = manager.ResolveSubGoal(agent.ClaimedSubGoalLabel);
-                if (claimed.SectorRadius <= 0f) continue;
+                if (!claimed.IsValid) continue;
 
-                _rings.Add(BuildRing(kvp.Key, claimed, agent.Hue, count));
+                _rings.Add(BuildRing(kvp.Key, claimed, agent.Hue));
             }
 
             Debug.Log($"[SectorVisualiser] Drew {_rings.Count} sector rings.");
         }
 
-        LineRenderer BuildRing(int droneId, SubGoal goal, Color hue, int count)
+        LineRenderer BuildRing(int droneId, SubGoal goal, Color hue)
         {
             var go = new GameObject($"Sector_{droneId}");
             go.transform.SetParent(transform, false);
@@ -92,7 +90,7 @@ namespace SwarmToM
             line.useWorldSpace = false;
             line.loop = true;
             line.alignment = LineAlignment.TransformZ;
-            line.positionCount = count;
+            line.positionCount = 4;
             line.startWidth = lineWidth;
             line.endWidth = lineWidth;
             line.numCornerVertices = 0;
@@ -105,14 +103,11 @@ namespace SwarmToM
             line.startColor = tinted;
             line.endColor = tinted;
 
-            for (int i = 0; i < count; i++)
-            {
-                float theta = (i / (float)count) * Mathf.PI * 2f;
-                _points[i] = new Vector3(
-                    Mathf.Cos(theta) * goal.SectorRadius,
-                    Mathf.Sin(theta) * goal.SectorRadius,
-                    0f);
-            }
+            float r = goal.SectorRadius;
+            _points[0] = new Vector3(-r, -r, 0f);
+            _points[1] = new Vector3(r, -r, 0f);
+            _points[2] = new Vector3(r, r, 0f);
+            _points[3] = new Vector3(-r, r, 0f);
             line.SetPositions(_points);
 
             return line;
