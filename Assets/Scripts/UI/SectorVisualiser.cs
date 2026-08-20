@@ -25,7 +25,27 @@ namespace SwarmToM
         readonly List<LineRenderer> _rings = new();
         Vector3[] _points;
 
+        SwarmManager _manager;
+        System.Action _coverageHandler;
+
+        readonly List<DroneAgent> _watched = new();
+        System.Action<DroneLifecycle> _lifecycleHandler;
+
         void Start() => StartCoroutine(BuildWhenSwarmReady());
+
+        void OnDisable()
+        {
+            if (_manager != null && _coverageHandler != null)
+                _manager.CoverageAssigned -= _coverageHandler;
+
+            if (_lifecycleHandler != null)
+                for (int i = 0; i < _watched.Count; i++)
+                    if (_watched[i] != null) _watched[i].LifecycleChanged -= _lifecycleHandler;
+
+            _watched.Clear();
+            _coverageHandler = null;
+            _lifecycleHandler = null;
+        }
 
         IEnumerator BuildWhenSwarmReady()
         {
@@ -42,12 +62,34 @@ namespace SwarmToM
                 yield return null;
             }
 
+            _manager = SwarmManager.Instance;
+
+            _coverageHandler = BuildRings;
+            _manager.CoverageAssigned += _coverageHandler;
+
+            _lifecycleHandler = state =>
+            {
+                if (state == DroneLifecycle.Online) BuildRings();
+            };
+
+            foreach (var kvp in _manager.Drones)
+            {
+                if (kvp.Value == null) continue;
+                kvp.Value.LifecycleChanged += _lifecycleHandler;
+                _watched.Add(kvp.Value);
+            }
+
             BuildRings();
         }
 
         void BuildRings()
         {
             var manager = SwarmManager.Instance;
+            if (manager == null) return;
+
+            for (int i = 0; i < _rings.Count; i++)
+                if (_rings[i] != null) Destroy(_rings[i].gameObject);
+            _rings.Clear();
 
             if (ringMaterial == null)
             {
@@ -68,13 +110,16 @@ namespace SwarmToM
                 var agent = kvp.Value;
                 if (agent == null) continue;
 
+                if (!agent.IsOnline) continue;
+
                 SubGoal claimed = manager.ResolveSubGoal(agent.ClaimedSubGoalLabel);
                 if (!claimed.IsValid) continue;
 
                 _rings.Add(BuildRing(kvp.Key, claimed, agent.Hue));
             }
 
-            Debug.Log($"[SectorVisualiser] Drew {_rings.Count} sector rings.");
+            Debug.Log($"[SectorVisualiser] Drew {_rings.Count} sector rings, one per " +
+                      $"online drone.");
         }
 
         LineRenderer BuildRing(int droneId, SubGoal goal, Color hue)

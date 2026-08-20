@@ -5,7 +5,7 @@ namespace SwarmToM
 {
     public class DroneStatusLabel : MonoBehaviour
     {
-        enum LabelState { Surveying, DualCoverage, Hijacked }
+        enum LabelState { Offline, Deploying, Surveying, DualCoverage, Hijacked }
 
         [Header("Placement")]
         [Tooltip("Height of the label above the drone.")]
@@ -39,7 +39,19 @@ namespace SwarmToM
                  "be the flagged white, or a viewer reads two drones as compromised.")]
         [SerializeField] Color dualCoverageColor = new Color(1f, 0.65f, 0.05f, 1f);
 
+        [Tooltip("Parked in the hangar. Deliberately dim and desaturated -- an offline " +
+                 "drone is the one state on this label that means 'nothing is happening " +
+                 "here', and it must not draw the eye the way the alert states do.")]
+        [SerializeField] Color offlineColor = new Color(0.48f, 0.53f, 0.60f, 1f);
+
+        [Tooltip("In transit from the hangar to its sector. Brighter than parked " +
+                 "because something IS happening, but pointedly not an alert colour -- " +
+                 "a launch is routine.")]
+        [SerializeField] Color deployingColor = new Color(0.42f, 0.95f, 0.60f, 1f);
+
         [Header("Wording")]
+        [SerializeField] string offlineText = "In Hangar";
+        [SerializeField] string deployingText = "Deploying";
         [SerializeField] string surveyingText = "Surveying";
         [SerializeField] string hijackedText = "HIJACKED";
         [SerializeField] string dualCoverageText = "Covering 2 Sectors";
@@ -55,23 +67,36 @@ namespace SwarmToM
         TextMesh _stateText;
         Camera _camera;
 
-        LabelState _state = LabelState.Surveying;
+        LabelState _state = LabelState.Offline;
 
         SwarmFlagRouter _router;
         SwarmResponseController _responder;
         System.Action<int, int, float> _flagHandler;
         System.Action<int, int, string, string> _responseHandler;
 
+        System.Action<DroneLifecycle> _lifecycleHandler;
+
         void Awake()
         {
             _agent = GetComponent<DroneAgent>();
             BuildLabel();
+
+            if (_agent != null)
+            {
+                _lifecycleHandler = state =>
+                {
+                    if (state == DroneLifecycle.Deploying) Promote(LabelState.Deploying);
+                    else if (state == DroneLifecycle.Online) Promote(LabelState.Surveying);
+                };
+                _agent.LifecycleChanged += _lifecycleHandler;
+            }
         }
 
         void Start()
         {
             _camera = Camera.main;
 
+            if (_agent != null && _agent.IsOnline) Promote(LabelState.Surveying);
             if (_agent != null && _agent.HasDualCoverage) Promote(LabelState.DualCoverage);
             if (SwarmResponseController.IsIsolated(DroneId)) Promote(LabelState.Hijacked);
 
@@ -87,8 +112,12 @@ namespace SwarmToM
             if (_responder != null && _responseHandler != null)
                 _responder.RespondedToFlag -= _responseHandler;
 
+            if (_agent != null && _lifecycleHandler != null)
+                _agent.LifecycleChanged -= _lifecycleHandler;
+
             _flagHandler = null;
             _responseHandler = null;
+            _lifecycleHandler = null;
         }
 
         int DroneId => _agent != null ? _agent.Id : -1;
@@ -186,6 +215,16 @@ namespace SwarmToM
                 case LabelState.DualCoverage:
                     _stateText.text = dualCoverageText;
                     _stateText.color = dualCoverageColor;
+                    break;
+
+                case LabelState.Deploying:
+                    _stateText.text = deployingText;
+                    _stateText.color = deployingColor;
+                    break;
+
+                case LabelState.Offline:
+                    _stateText.text = offlineText;
+                    _stateText.color = offlineColor;
                     break;
 
                 default:
