@@ -2,6 +2,8 @@
 
 Unity digital twin for LLM-guided drone swarm security research.
 
+![SwarmToM simulation](docs/hero.png)
+
 ## Getting Started
 
 **Requirements:** Unity 2022.3.62f1, Built-In Render Pipeline.
